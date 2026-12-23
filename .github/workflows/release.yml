@@ -1,0 +1,112 @@
+# Builds the plugin from this branch, installs that build into the stock Jellyfin image through a plugin
+# repository, runs the end-to-end checks, and only then publishes the release and manifest.json.
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [stable]
+    paths: [Directory.Build.props]
+
+permissions:
+  contents: read
+
+concurrency: release
+
+env:
+  JELLYFIN_IMAGE: jellyfin/jellyfin:12.4.20261026-211555
+  TEST_CONTAINER: jellyfin-dislike-test
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      abi: ${{ steps.v.outputs.abi }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: '10.0.x'
+      - id: v
+        run: |
+          version=$(sed -n 's:.*<PluginVersion[^>]*>\(.*\)</PluginVersion>.*:\1:p' Directory.Build.props)
+          abi=$(sed -n 's:.*<JellyfinVersion[^>]*>\(.*\)</JellyfinVersion>.*:\1:p' Directory.Build.props).0
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "abi=$abi" >> "$GITHUB_OUTPUT"
+      - name: Unit tests
+        run: |
+          node --test tests/js/*.test.mjs
+          dotnet test tests/Jellyfin.Plugin.Dislike.Tests --nologo
+      - name: Build and zip
+        run: |
+          dotnet publish src/Jellyfin.Plugin.Dislike -c Release --nologo -o publish
+          mkdir dist
+          zip -j -X "dist/dislike_${{ steps.v.outputs.version }}.zip" publish/Jellyfin.Plugin.Dislike.dll LICENSE
+          sha256sum dist/*.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: plugin
+          path: dist/*.zip
+
+  server-test:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      ABI: ${{ needs.build.outputs.abi }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: plugin
+          path: dist
+      - name: Prepare the server and test music
+        run: |
+          docker pull -q "$JELLYFIN_IMAGE" & pull=$!
+          (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null && python3 testserver/make_music.py) & music=$!
+          wait $pull; wait $music
+          python3 testserver/make_manifest.py "dist/dislike_$VERSION.zip" "$VERSION" "$ABI" "http://host.docker.internal:9000/dislike_$VERSION.zip" dist/manifest.json
+          (cd dist && nohup python3 -m http.server 9000 >/dev/null 2>&1 &)
+          mkdir -p testserver/config
+          docker run -d --name "$TEST_CONTAINER" --add-host host.docker.internal:host-gateway \
+            -p 127.0.0.1:18097:8096 -v "$PWD/testserver/config:/config" -v "$PWD/testserver/music:/data/music:ro" "$JELLYFIN_IMAGE"
+          python3 testserver/setup.py
+      - name: Install through a plugin repository
+        run: python3 testserver/install_from_repo.py http://host.docker.internal:9000/manifest.json "$VERSION" "dist/dislike_$VERSION.zip"
+      - name: End-to-end checks
+        run: python3 testserver/test_api.py
+      - name: Server log
+        if: failure()
+        run: docker logs --tail 150 "$TEST_CONTAINER"
+
+  publish:
+    needs: [build, server-test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.build.outputs.version }}
+      ABI: ${{ needs.build.outputs.abi }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: plugin
+          path: dist
+      - name: Release, then manifest
+        run: |
+          zip="dist/dislike_$VERSION.zip"
+          gh release create "v$VERSION" "$zip" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Dislike $VERSION" \
+            --notes "Built by GitHub Actions from the reviewed source at $GITHUB_SHA and tested on $JELLYFIN_IMAGE. sha256: $(sha256sum "$zip" | cut -d' ' -f1)"
+          python3 testserver/make_manifest.py "$zip" "$VERSION" "$ABI" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/dislike_$VERSION.zip" manifest.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add manifest.json
+          git commit -m "Manifest: $VERSION"
+          git push origin HEAD:stable

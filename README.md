@@ -1,5 +1,17 @@
 # Dislike for Jellyfin
 
+> **This is a fork** of [BriskWatchdogz1/jellyfin-plugin-dislike](https://github.com/BriskWatchdogz1/jellyfin-plugin-dislike),
+> which deserves all the credit. The plugin code on the `stable` branch is the original 1.0.0.0, unchanged. Changed on
+> 2026-12-23: the version number, a GitHub Actions build from source, and a plugin repository so it installs from the
+> Dashboard. The `main` branch mirrors the original project.
+>
+> **Install:** add this URL as a plugin repository in Jellyfin (Dashboard, Plugins), install "Dislike" from the
+> catalogue, restart Jellyfin and reload the page:
+>
+> `https://raw.githubusercontent.com/sovsender/jellyfin-plugin-dislike/stable/manifest.json`
+>
+> **Release:** review the change, raise `PluginVersion` in `Directory.Build.props` and push `stable`.
+
 A Jellyfin server plugin that gives every user a **per-user dislike for songs**: a thumbs-down button next to
 the heart, and disliked songs stay out of shuffle, "play all" and Instant Mix.
 
