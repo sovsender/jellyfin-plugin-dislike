@@ -1,0 +1,20 @@
+[
+  {
+    "guid": "968212e9-28f7-4d40-bbfa-6333d8e1cfac",
+    "name": "Dislike",
+    "description": "Per-user dislike for songs: a thumbs-down button in the web client, and disliked songs are left out of shuffle, play all and Instant Mix. By BriskWatchdogz1; reviewed and built by sovsender.",
+    "overview": "Dislike songs per user; they stay out of shuffle, play all and Instant Mix",
+    "owner": "sovsender",
+    "category": "General",
+    "versions": [
+      {
+        "version": "1.0.0.1",
+        "changelog": "https://github.com/sovsender/jellyfin-plugin-dislike/releases/tag/v1.0.0.1",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/sovsender/jellyfin-plugin-dislike/releases/download/v1.0.0.1/dislike_1.0.0.1.zip",
+        "checksum": "65428e58def0bb86dc782c26695a263a",
+        "timestamp": "2026-12-23T16:13:05Z"
+      }
+    ]
+  }
+]
