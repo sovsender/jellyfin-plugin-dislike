@@ -23,8 +23,8 @@ entry = {
 path.write_text(json.dumps([{
     "guid": "968212e9-28f7-4d40-bbfa-6333d8e1cfac",
     "name": "Dislike",
-    "description": "Per-user dislike for songs: a thumbs-down button in the web client, and disliked songs are left out of shuffle, play all and Instant Mix. By BriskWatchdogz1; reviewed and built by sovsender.",
-    "overview": "Dislike songs per user; they stay out of shuffle, play all and Instant Mix",
+    "description": "Per-user dislike for songs, albums and artists: a thumbs-down button in the web client; disliked music is left out of shuffle, play all and Instant Mix. By BriskWatchdogz1; reviewed and built by sovsender.",
+    "overview": "Dislike songs, albums and artists per user; they stay out of shuffle, play all and Instant Mix",
     "owner": "sovsender",
     "category": "General",
     "versions": [entry] + [v for v in old if v["version"] != version],
